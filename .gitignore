@@ -1,0 +1,4 @@
+public/
+demo/
+__pycache__/
+*.tmp
