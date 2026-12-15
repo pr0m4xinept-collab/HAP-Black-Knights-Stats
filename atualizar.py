@@ -204,7 +204,7 @@ def compact_charts(hist, out, demo=False):
             a.tick_params(labelsize=7,colors=MUTED,length=2,pad=2)
             a.grid(axis='y',color='#ddd0b3',alpha=.8)
             if key=='rank': a.invert_yaxis()
-        f.text(.04,.065,'DEMONSTRAÇÃO' if demo else 'PT119 | '+str(len(data))+' observações',color=MUTED,fontsize=7.5)
+        f.text(.04,.065,'DEMONSTRAÇÃO' if demo else s['world'].upper()+' | '+str(len(data))+' observações',color=MUTED,fontsize=7.5)
         f.text(.96,.065,'Consulta: '+local(s['time']).strftime('%d/%m %H:%M %Z'),ha='right',color=MUTED,fontsize=7.5)
         save(f,out,'grafico-'+key+'.png')
 
@@ -218,7 +218,7 @@ def announcement_panels(hist,out,demo=False):
     stamp=local(s['time']).strftime('%d/%m/%Y %H:%M %Z')
     bg='#f3e5c6'; border='#cbb58b'
     def footer(f):
-        f.text(.035,.035,'DEMONSTRAÇÃO' if demo else 'PT119 · '+str(len(data))+' consultas',fontsize=7,color=MUTED)
+        f.text(.035,.035,'DEMONSTRAÇÃO' if demo else s['world'].upper()+' · '+str(len(data))+' consultas',fontsize=7,color=MUTED)
         f.text(.965,.035,'Consulta: '+stamp,ha='right',fontsize=7,color=MUTED)
     def panel(f,rect):
         a=f.add_axes(rect,facecolor=PANEL);a.set_xticks([]);a.set_yticks([])
@@ -280,10 +280,10 @@ def announcement_panels(hist,out,demo=False):
     leaders=[]
     if prior and players is not None:
         prev={p[0]:p for p in prior[-1]['players']}
-        leaders=sorted([(p[1],p[2]-prev[p[0]][2]) for p in players if p[0] in prev],key=lambda p:(-p[1],p[0]))[:5]
+        leaders=sorted([(p[1],p[2]-prev[p[0]][2]) for p in players if p[0] in prev],key=lambda p:(-p[1],p[0]))[:3]
     f=plt.figure(figsize=(6.2,2.15),dpi=120,facecolor=bg)
     a=panel(f,[.035,.14,.45,.8]);b=panel(f,[.515,.14,.45,.8])
-    a.text(.06,.89,'TOP 5 · EVOLUÇÃO 24H',transform=a.transAxes,color=RED,weight='bold',fontsize=9)
+    a.text(.06,.89,'TOP 3 · EVOLUÇÃO 24H',transform=a.transAxes,color=RED,weight='bold',fontsize=9)
     if leaders:
         for i,(name,gain) in enumerate(leaders):
             y=.72-i*.14
@@ -339,7 +339,7 @@ def announcement_panel(hist, out, demo=False):
     text(310,362,'Evoluir como uma equipa.',9.2,INK)
     line(383)
     text(310,406,'CENTRAL DE ESTATÍSTICAS',13,red,True)
-    text(310,430,('DEMONSTRAÇÃO — DADOS FICTÍCIOS' if demo else 'Mundo '+s['world'][2:]+'  •  Dados públicos do jogo'),8.5,MUTED)
+    text(310,430,('DEMONSTRAÇÃO — DADOS FICTÍCIOS' if demo else 'Mundo '+s['world'].upper()+'  •  Dados públicos do jogo'),8.5,MUTED)
     cutoff=datetime.fromisoformat(s['time'])-timedelta(days=7)
     recent=[z for z in hist if datetime.fromisoformat(z['time'])>=cutoff]
     fields=[('Pontos','points',GREEN),('Classificação','rank',GOLD),('Aldeias','villages',BLUE),('Membros','members',RED)]
@@ -399,13 +399,54 @@ def announcement_panel(hist, out, demo=False):
         text(310,y,t,10.5,red,True)
     text(310,1370,s.get('leader_label','LÍDER & FUNDADOR'),9,dark,True)
     text(310,1390,s.get('leader','pr0m4xine111'),9,INK,True)
-    text(310,1412,'HAP STATS • Mundo '+s['world'][2:],7.8,MUTED)
+    text(310,1412,'HAP STATS • Mundo '+s['world'].upper(),7.8,MUTED)
     text(310,1431,'Consulta: '+local(s['time']).strftime('%d/%m/%Y %H:%M %Z'),7.8,MUTED)
     save(f,out,'painel.png')
+
+def top_three(hist,out,demo=False):
+    """Compare only players with real observations at both ends of a full period."""
+    s=hist[-1]; now=datetime.fromisoformat(s['time'])
+    players=s.get('players')
+    for days in (1,7):
+        target=now-timedelta(days=days)
+        old=[z for z in hist if z.get('players') is not None and
+             target-timedelta(hours=3)<=datetime.fromisoformat(z['time'])<=target]
+        ranked=[]
+        if old and players is not None:
+            base=old[-1]; prev={p[0]:p[2] for p in base['players']}
+            ranked=sorted([(p[2]-prev[p[0]],p[0],p[1]) for p in players if p[0] in prev],
+                          key=lambda p:(-p[0],p[1]))[:3]
+        f=plt.figure(figsize=(6.2,3.0),dpi=120,facecolor=BG)
+        f.text(.045,.94,'BLACK KNIGHTS | TOP 3 — '+('24 HORAS' if days==1 else '7 DIAS'),
+               va='top',weight='bold',fontsize=12,color=RED)
+        f.text(.045,.83,'Variação de pontos públicos · '+s['world'].upper(),fontsize=8,color=MUTED)
+        a=f.add_axes([.12,.24,.84,.48],facecolor=PANEL)
+        if ranked:
+            for i,(gain,pid,name) in enumerate(ranked):
+                ts=[]; vs=[]
+                for z in hist:
+                    if datetime.fromisoformat(z['time'])<datetime.fromisoformat(base['time']): continue
+                    p=next((p for p in (z.get('players') or []) if p[0]==pid),None)
+                    ts.append(local(z['time'])); vs.append(p[2]-prev[pid] if p is not None else float('nan'))
+                a.plot(ts,vs,lw=2,marker='o' if len(ts)<=12 else None,markersize=3,
+                       color=[GOLD,BLUE,RED][i],label=f'{i+1}. {name[:25]} ({gain:+,} pts)')
+            a.legend(loc='upper left',bbox_to_anchor=(0,-.20),ncol=1,fontsize=7,frameon=False)
+            a.xaxis.set_major_locator(mdates.AutoDateLocator(minticks=2,maxticks=4,tz=TZ))
+            a.xaxis.set_major_formatter(mdates.DateFormatter('%H:%M' if days==1 else '%d/%m',tz=TZ))
+            a.yaxis.set_major_locator(MaxNLocator(integer=True,nbins=4))
+            a.grid(axis='y',alpha=.25);a.tick_params(labelsize=7)
+            f.subplots_adjust(bottom=.25)
+        else:
+            a.axis('off');a.text(.5,.5,'A aguardar histórico comparável de '+('24 horas' if days==1 else '7 dias'),
+                                 ha='center',va='center',transform=a.transAxes,color=MUTED,fontsize=10)
+        f.text(.965,.025,('DEMONSTRAÇÃO · ' if demo else '')+'Consulta: '+local(s['time']).strftime('%d/%m/%Y %H:%M %Z'),
+               ha='right',fontsize=7,color=MUTED)
+        save(f,out,'top3-24h.png' if days==1 else 'top3-7d.png')
 
 def render(hist,out,demo=False):
     out.mkdir(parents=True,exist_ok=True); s=hist[-1]
     summary(hist,out,demo)
+    top_three(hist,out,demo)
     compact_charts(hist,out,demo)
     announcement_panel(hist,out,demo)
     announcement_panels(hist,out,demo)
@@ -415,11 +456,11 @@ def render(hist,out,demo=False):
     for days in [7,15,60,90]:
         chart(hist,out,'Evolução económica e territorial',[('Pontos','points',GREEN),('Classificação','rank',GOLD),('Aldeias','villages',BLUE),('Membros','members',RED)],f'evolucao-{days}d.png',demo,days)
     name=html.escape(s['name']); world=html.escape(s['world']); stamp=html.escape(local(s['time']).strftime('%d/%m/%Y %H:%M %Z'))
-    (out/'index.html').write_text(f'''<!doctype html><html lang="pt-PT"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{name} — Estatísticas</title><style>body{{background:#f3e5c6;color:#35291f;font:16px system-ui;margin:24px auto;max-width:1008px;padding:0 12px}}img{{width:100%;height:auto;display:block;margin:12px 0}}a{{color:#8b302b}}code{{overflow-wrap:anywhere}}table{{width:100%;border-collapse:collapse;background:#fff8e9}}th,td{{padding:8px;border:1px solid #d6c39d;text-align:left}}</style><h1>{name} — {world}</h1><p>{'DEMONSTRAÇÃO • Dados fictícios' if demo else 'Dados públicos do jogo'} · Última consulta: {stamp}. Não equivale à hora de atualização do servidor.</p><img src="resumo.png" alt="Resumo"><img src="evolucao.png" alt="Evolução"><img src="militar.png" alt="Estatísticas militares"><p>Outros períodos: <a href="evolucao-7d.png">7 dias</a> · <a href="evolucao-15d.png">15 dias</a> · <a href="evolucao-60d.png">60 dias</a> · <a href="evolucao-90d.png">90 dias</a>.</p><p>Sem dados militares privados, horas online ou farm. Histórico inicia na instalação. Em caso de falha, os gráficos anteriores mantêm a data da última consulta bem-sucedida.</p>{member_html(hist)}<h2>BBCode para o anúncio</h2><p><code id="bb"></code></p><script>document.getElementById('bb').textContent=['resumo.png','evolucao.png','militar.png'].map(x=>'[img]'+new URL(x,location.href).href+'[/img]').join('  ')</script></html>''',encoding='utf-8')
+    (out/'index.html').write_text(f'''<!doctype html><html lang="pt-PT"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{name} — Estatísticas</title><style>body{{background:#f3e5c6;color:#35291f;font:16px system-ui;margin:24px auto;max-width:1008px;padding:0 12px}}img{{width:100%;height:auto;display:block;margin:12px 0}}a{{color:#8b302b}}code{{overflow-wrap:anywhere}}table{{width:100%;border-collapse:collapse;background:#fff8e9}}th,td{{padding:8px;border:1px solid #d6c39d;text-align:left}}</style><h1>{name} — {world}</h1><p>{'DEMONSTRAÇÃO • Dados fictícios' if demo else 'Dados públicos do jogo'} · Última consulta: {stamp}. Não equivale à hora de atualização do servidor.</p><img src="resumo.png" alt="Resumo"><img src="evolucao.png" alt="Evolução"><img src="militar.png" alt="Estatísticas militares"><h2>Melhor evolução individual</h2><img src="top3-24h.png" alt="TOP 3 de crescimento em 24 horas"><img src="top3-7d.png" alt="TOP 3 de crescimento em 7 dias"><p>Classificação por variação de pontos, não mede tropas privadas ou horas online. Jogadores sem observação comparável não entram no ranking.</p><p>Outros períodos: <a href="evolucao-7d.png">7 dias</a> · <a href="evolucao-15d.png">15 dias</a> · <a href="evolucao-60d.png">60 dias</a> · <a href="evolucao-90d.png">90 dias</a>.</p><p>Sem dados militares privados, horas online ou farm. Histórico inicia na instalação. Em caso de falha, os gráficos anteriores mantêm a data da última consulta bem-sucedida.</p>{member_html(hist)}<h2>BBCode para o anúncio</h2><p><code id="bb"></code></p><script>document.getElementById('bb').textContent=['hap-economia.png','hap-militar.png','top3-7d.png'].map(x=>'[img]'+new URL(x,location.href).href+'[/img]').join('  ')</script></html>''',encoding='utf-8')
 
 def demo_history():
     now=datetime.now(timezone.utc).replace(minute=0,second=0,microsecond=0)
-    return [dict(id=999,world='pt119',name='Hunters Anti Pest — Black Knights',tag='-HAP- B',chart_name='HAP — Black Knights',family_name='Hunters Anti Pest',division_label='Black Knights',leader='Demolição2024',leader_label='Líder & Comandante',time=(now-timedelta(days=9-i)).isoformat(),points=1300+i*330,all_points=1300+i*330,rank=53-i*3,villages=5+i//2,members=5+i//2,oda=100+i*120,odd=50+i*35,od=150+i*155) for i in range(10)]
+    return [dict(id=999,world='ptc1',name='Hunters Anti Pest — Black Knights',tag='-HAP- B',chart_name='HAP — Black Knights',family_name='Hunters Anti Pest',division_label='Black Knights',leader='Demolição2024',leader_label='Líder & Comandante',time=(now-timedelta(days=9-i)).isoformat(),points=1300+i*330,all_points=1300+i*330,rank=53-i*3,villages=5+i//2,members=5+i//2,oda=100+i*120,odd=50+i*35,od=150+i*155) for i in range(10)]
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--demo',action='store_true');p.add_argument('--output',type=Path);args=p.parse_args()
@@ -427,19 +468,20 @@ def main():
         render(demo_history(),args.output or ROOT/'demo',True);return
     cfg=json.loads((ROOT/'config.json').read_text(encoding='utf-8')); history_path=ROOT/'data'/'history.json'
     history=json.loads(history_path.read_text(encoding='utf-8')) if history_path.exists() else []
+    if history and any(x['world'] != cfg['world'] for x in history):
+        raise ValueError('Histórico de outro mundo: recolha interrompida')
     if not history and not cfg.get('tribe_id'):
-        players=fetch(cfg['world'],'player')
-        leader=[r for r in players if len(r)==6 and num(r[0])==848973119]
-        if len(leader)!=1: raise ValueError('Demolição2024 não identificado')
-        tid=num(leader[0][2])
         tribes=parse_tribes(fetch(cfg['world'],'ally'))
-        matches=[t for t in tribes if t['id']==tid and t['tag'].strip().casefold() in ('bora','-hap- b','-hap-b','hap-b')]
-        if tid in (0,65) or len(matches)!=1: raise ValueError('Tribo inicial não confirmada')
+        matches=[t for t in tribes if norm(t['tag'])==norm(cfg['tribe_tag'])]
+        if len(matches)!=1: raise ValueError('Tag Black Knights não identificada de forma única no Classic')
+        tid=matches[0]['id']
+        players=fetch(cfg['world'],'player')
+        leader=[r for r in players if len(r)==6 and norm(unquote_plus(r[1]))==norm(cfg['leader'])]
+        if len(leader)!=1 or num(leader[0][2])!=tid:
+            raise ValueError('Líder e tag não coincidem no Classic; confirmar configuração')
         cfg['tribe_id']=tid
-    if cfg.get('tribe_id')==65 or any(x['id']==65 for x in history): raise ValueError('ID reservado à HAP original')
     s=collect(cfg,history)
-    s.update(chart_name='HAP — Black Knights',family_name='Hunters Anti Pest',division_label='Black Knights',leader='Demolição2024',leader_label='Líder & Comandante')
-    if s['id']==65: raise ValueError('ID incorreto')
+    s.update(chart_name='HAP — Black Knights',family_name='Hunters Anti Pest',division_label='Black Knights',leader=cfg['leader'],leader_label='Líder & Comandante')
     history=append_history(history,s,int(cfg.get('history_days',90)))
     render(history,args.output or ROOT/'public')
     history_path.parent.mkdir(exist_ok=True);tmp=history_path.with_suffix('.tmp');tmp.write_text(json.dumps(history,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8');tmp.replace(history_path)
